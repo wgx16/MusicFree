@@ -1,0 +1,38 @@
+workflows:
+  ios-unsigned:
+    name: MusicFree unsigned ipa
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Install JS dependencies
+        script: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - name: Pod install
+        script: |
+          cd ios
+          pod install --repo-update
+      - name: Archive without signing
+        script: |
+          set -o pipefail
+          cd ios
+          xcodebuild archive \
+            -workspace MusicFree.xcworkspace \
+            -scheme MusicFree \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/MusicFree.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS=""
+      - name: Pack unsigned ipa
+        script: |
+          mkdir -p "$CM_BUILD_DIR/Payload"
+          cp -R "$CM_BUILD_DIR/MusicFree.xcarchive/Products/Applications/"*.app "$CM_BUILD_DIR/Payload/"
+          cd "$CM_BUILD_DIR" && zip -qry MusicFree-unsigned.ipa Payload
+    artifacts:
+      - $CM_BUILD_DIR/MusicFree-unsigned.ipa
