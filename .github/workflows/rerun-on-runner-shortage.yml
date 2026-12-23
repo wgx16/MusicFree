@@ -1,0 +1,37 @@
+name: Re-run on runner shortage
+on:
+  workflow_run:
+    workflows: ["Build iOS unsigned ipa"]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect runner shortage and re-run
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const jobs = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+            });
+            const stuck = jobs.data.jobs.some((j) =>
+              (j.conclusion === 'cancelled' || j.conclusion === 'failure') && (j.steps || []).length === 0
+            );
+            core.info(`run ${run.id} attempt ${run.run_attempt} conclusion ${run.conclusion} shortage=${stuck}`);
+            if (!stuck) {
+              core.info("no runner-shortage job, nothing to do");
+              return;
+            }
+            await github.rest.actions.rerunFailedJobs({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+            });
+            core.info("re-run requested");
