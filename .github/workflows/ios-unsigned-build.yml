@@ -6,10 +6,12 @@ on:
         description: macOS runner label
         default: macos-15-intel
         type: string
+  schedule:
+    - cron: "30 5 * * *"
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
     steps:
