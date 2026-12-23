@@ -1,9 +1,14 @@
 name: Build iOS unsigned ipa
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label
+        default: macos-15-intel
+        type: string
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 90
     env:
       BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
