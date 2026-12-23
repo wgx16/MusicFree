@@ -1,0 +1,77 @@
+name: Build iOS unsigned ipa
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          node -v
+          ruby -v
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install JS dependencies
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - name: Install Ruby gems
+        run: |
+          bundle config set --local path vendor/bundle
+          bundle install --jobs 4
+      - name: Pod install
+        working-directory: ios
+        run: bundle exec pod install --repo-update
+      - name: List schemes
+        working-directory: ios
+        run: xcodebuild -workspace MusicFree.xcworkspace -list
+      - name: Archive without code signing
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -workspace MusicFree.xcworkspace \
+            -scheme MusicFree \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/MusicFree.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            | tee "$RUNNER_TEMP/archive.log"
+      - name: Pack unsigned ipa
+        run: |
+          APP=$(find "$RUNNER_TEMP/MusicFree.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -1)
+          echo "app: $APP"
+          test -n "$APP"
+          ls -l "$APP" | grep -i main.jsbundle || echo "WARN: main.jsbundle missing"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry MusicFree-unsigned.ipa Payload
+          ls -lh MusicFree-unsigned.ipa
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicFree-unsigned-ipa
+          path: ${{ runner.temp }}/MusicFree-unsigned.ipa
+          retention-days: 7
+      - name: Upload archive log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-log
+          path: ${{ runner.temp }}/archive.log
+          retention-days: 7
+          if-no-files-found: ignore
