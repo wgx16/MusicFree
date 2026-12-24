@@ -14,6 +14,7 @@ jobs:
       - name: Detect runner shortage and re-run
         uses: actions/github-script@v7
         with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const run = context.payload.workflow_run;
             const jobs = await github.rest.actions.listJobsForWorkflowRun({
@@ -29,7 +30,7 @@ jobs:
               core.info("no runner-shortage job, nothing to do");
               return;
             }
-            await github.rest.actions.rerunFailedJobs({
+            await github.rest.actions.reRunWorkflow({
               owner: context.repo.owner,
               repo: context.repo.repo,
               run_id: run.id,
